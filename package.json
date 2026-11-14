@@ -3,6 +3,9 @@
   "version": "0.2.2",
   "private": true,
   "description": "Per-session read-only mode switch for the DSH chat composer",
+  "engines": {
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",

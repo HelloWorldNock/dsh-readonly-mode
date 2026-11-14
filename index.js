@@ -104,6 +104,8 @@ const ARGUMENT_SCOPED = new Map([
   ['working_directory', (args) => args === undefined || args === null || args.cd === undefined || args.cd === null],
   // Viewport backend: status/doctor/who are read-only; start/stop/restart/lease write.
   ['blender_viewport', (args) => ['status', 'doctor', 'who'].includes(args?.op)],
+  // ComfyUI workbench: 只有查看类动作算读，generate / img2img / cancel / set_params 都写。
+  ['comfy_workbench', (args) => ['status', 'history', 'workflows', 'templates'].includes(args?.action)],
 ])
 
 /** GitHub MCP read families. Any other `mcp__github__*` tool is treated as a write. */

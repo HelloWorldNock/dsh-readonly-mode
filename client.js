@@ -225,12 +225,23 @@ window.__ModuleLoader__.load({
           },
         };
 
-        try {
-          const registered = ctx.locale.register(ID, dicts);
-          if (registered && typeof registered.catch === 'function') registered.catch(() => {});
-        } catch (error) {
-          console.error('[readonly-mode] locale registration failed', error);
-        }
+        ctx.effect(() => {
+          try {
+            const registered = ctx.locale.register(ID, dicts);
+            if (registered && typeof registered.catch === 'function') registered.catch(() => {});
+            return () => {
+              try {
+                if (typeof registered === 'function') registered();
+                else if (registered && typeof registered.dispose === 'function') registered.dispose();
+              } catch {
+                /* disposal must never throw */
+              }
+            };
+          } catch (error) {
+            console.error('[readonly-mode] locale registration failed', error);
+            return () => {};
+          }
+        }, 'dsh-readonly-mode: locale');
 
         const t = (key) => {
           try {
