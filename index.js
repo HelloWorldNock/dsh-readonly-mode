@@ -77,8 +77,7 @@ const READ_TOOLS = new Set([
   'acp_status',
   'acp_cache',
   'acp_read_original_image',
-  'cordis_inspect_list',
-  'cordis_inspect_query',
+  'cordis_inspect',
   'load_workspace_dependencies',
   // Resources
   'list_mcp_resources',
@@ -301,10 +300,18 @@ function readJsonBody(req) {
  * The Client ⇄ Host route: `GET CHANNEL/get?sessionId=…`, `GET CHANNEL/list`,
  * `GET CHANNEL/ping`, `POST CHANNEL/set {sessionId, active}`. Answers the same
  * `{ok:true,value}` / `{ok:false,error}` envelope as the rest of the harness.
+ * The route is registered with `auth: 'required'`; the admitted Peer arrives as
+ * the third argument and only the owner principal may read or flip the switch.
  */
 export function createHttpHandler(registry) {
-  return async (req, res) => {
+  return async (req, res, peer) => {
     try {
+      // Since 0.2.2-rc.3 a web route admits an authenticated Peer, and 0.3.0-rc.1
+      // defaults `auth` to 'required'. The switch decides whether writes are allowed,
+      // so it stays owner-only on top of that admission.
+      if (peer?.principal?.kind !== 'owner') {
+        return sendJson(res, 403, failure('forbidden', 'owner access required'))
+      }
       const url = new URL(req.url ?? '/', 'http://localhost')
       const rest = url.pathname.slice(CHANNEL.length).replace(/^\/+|\/+$/g, '')
       const endpoint = rest === '' ? 'ping' : rest
@@ -360,11 +367,14 @@ export function apply(ctx) {
 
   // Client ⇄ Host transport. A plain prefix route on the web server: the composer
   // switch polls it and flips it, and nothing is written into the conversation.
+  // `auth: 'required'` is the 0.3.0-rc.1 default declared explicitly: the page
+  // reaches it with its same-origin cookie, and a remote or anonymous request is
+  // refused before the handler runs.
   ctx.inject(['webServer'], (scope) => {
     try {
       const handler = createHttpHandler(registry)
       scope.effect(
-        () => scope.webServer.register({ kind: 'prefix', path: CHANNEL, handler }),
+        () => scope.webServer.register({ kind: 'prefix', path: CHANNEL, handler, auth: 'required' }),
         'dsh-readonly-mode: http route',
       )
       log(`route registered ${CHANNEL}`)

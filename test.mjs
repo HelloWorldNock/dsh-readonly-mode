@@ -68,12 +68,13 @@ host.apply(hostCtx);
 check('guard registered', guards.length, 1);
 check('route registered once', routes.length, 1);
 check('route is a prefix on the channel', [routes[0].kind, routes[0].path], ['prefix', host.CHANNEL]);
+check('route requires authentication', routes[0].auth, 'required');
 check('command registered', commands.map((c) => c.name), ['readonly']);
 
 const route = routes[0];
 
-/** One request against the plugin's own route handler. */
-async function request(method, suffix, body) {
+/** One request against the plugin's own route handler, admitted as the owner Peer. */
+async function request(method, suffix, body, peer = { principal: { kind: 'owner' } }) {
   const req = new EventEmitter();
   req.method = method;
   req.url = host.CHANNEL + suffix;
@@ -88,7 +89,7 @@ async function request(method, suffix, body) {
       this.body = text ?? '';
     },
   };
-  const pending = route.handler(req, res);
+  const pending = route.handler(req, res, peer);
   const payload = body === undefined ? '' : typeof body === 'string' ? body : JSON.stringify(body);
   setTimeout(() => {
     if (payload !== '') req.emit('data', Buffer.from(payload));
@@ -106,6 +107,12 @@ check('unarmed session allows write', call('write', 's1'), undefined);
 
 const armed = await request('POST', '/set', { sessionId: 's1', active: true });
 check('route set on', armed.json, { ok: true, value: { sessionId: 's1', active: true } });
+check(
+  'route refuses a non-owner peer',
+  (await request('GET', '/get?sessionId=s1', undefined, { principal: { kind: 'viewer' } })).status,
+  403,
+);
+check('route refuses a missing peer', (await request('GET', '/get?sessionId=s1', undefined, null)).status, 403);
 check('route get on', (await request('GET', '/get?sessionId=s1')).json, {
   ok: true,
   value: { sessionId: 's1', active: true },
@@ -136,6 +143,7 @@ check('armed: univer_execute denied', typeof call('univer_execute', 's1'), 'stri
 check('armed: github read allowed', call('mcp__github__get_file_contents', 's1'), undefined);
 check('armed: github search allowed', call('mcp__github__search_code', 's1'), undefined);
 check('armed: github write denied', typeof call('mcp__github__create_issue', 's1'), 'string');
+check('armed: cordis_inspect allowed', call('cordis_inspect', 's1'), undefined);
 check('armed: working_directory read allowed', call('working_directory', 's1', {}), undefined);
 check('armed: working_directory cd denied', typeof call('working_directory', 's1', { cd: 'x' }), 'string');
 check('armed: blender_viewport status allowed', call('blender_viewport', 's1', { op: 'status' }), undefined);
